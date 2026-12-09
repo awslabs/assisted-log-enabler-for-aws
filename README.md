@@ -340,6 +340,13 @@ Dry Run Options:
                         Organizations.
 ```
 
+### Amazon Bedrock model invocation logging (included in `--all`)
+`--all` (single account, multi account and the Lambda handler) now also turns on Amazon Bedrock model invocation logging. You can turn on only this log type with `--bedrock`.
+
+* **What is stored:** the prompt and response text of Bedrock model calls, plus image and embedding data, in a new S3 bucket per Region (`aws-bedrock-logs-<account>-<region>-<id>`). This data can be sensitive. The bucket blocks public access, uses SSE-S3 encryption and denies non-TLS access, and objects expire after 400 days.
+* **What is skipped:** a Region that already has model invocation logging to S3 or CloudWatch is left unchanged.
+* **Cleanup:** `--mode cleanup --single_bedrock` (and `--single_all`) turns the logging off but keeps the S3 bucket and the logs in it. Delete the bucket yourself when you no longer need the logs.
+
 ### Step-by-Step Instructions (for running in AWS CloudShell, single account mode)
 1. Log into the AWS Console of the account you want to run the Assisted Log Enabler for AWS.
    * Ensure that the principal being used to log into the AWS Console has the permissions [above](https://github.com/awslabs/assisted-log-enabler-for-aws#permissions).
@@ -355,7 +362,7 @@ cd assisted-log-enabler-for-aws
 ```
 5. Run the following command to run the Assisted Log Enabler in single account mode, for the AWS service or services you want to check for:
 ```
-# For all services:
+# For all services (includes Bedrock model invocation logging, see the note above):
 python3 assisted_log_enabler.py --mode single_account --all
 # For Amazon EKS:
 python3 assisted_log_enabler.py --mode single_account --eks
@@ -424,7 +431,7 @@ cd assisted-log-enabler-for-aws
 ```
 23. Run the following command to run the Assisted Log Enabler in multi account mode, for the AWS service or services you want to check for:
 ```
-# For all services:
+# For all services (includes Bedrock model invocation logging, see the note above):
 python3 assisted_log_enabler.py --mode multi_account --all
 # For Amazon EKS:
 python3 assisted_log_enabler.py --mode multi_account --eks
@@ -512,7 +519,7 @@ python3 assisted_log_enabler.py --mode cleanup --single_lblogs
 python3 assisted_log_enabler.py --mode cleanup --single_guardduty
 # NEW! To remove WAFv2 logging created by Assisted Log Enabler for AWS (single account):
 python3 assisted_log_enabler.py --mode cleanup --single_wafv2
-# To remove Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS (single account). Needs bedrock:DeleteModelInvocationLoggingConfiguration:
+# To remove Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS (single account). Keeps the S3 bucket and its logs. Needs bedrock:DeleteModelInvocationLoggingConfiguration:
 python3 assisted_log_enabler.py --mode cleanup --single_bedrock
 ```
 
