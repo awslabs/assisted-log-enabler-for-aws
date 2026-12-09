@@ -102,7 +102,7 @@ Resources:
             Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/aws-service-role/guardduty.amazonaws.com/AWSServiceRoleForAmazonGuardDuty
             Condition:
               StringLike:
-                'iam:AWSServiceName': 
+                'iam:AWSServiceName':
                   - 'guardduty.amazonaws.com'
                   - 'malware-protection.guardduty.amazonaws.com'
           - Effect: Allow
@@ -135,7 +135,7 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              AWS: 
+              AWS:
               - !Ref SourceAccountNumber
             Action:
               - sts:AssumeRole

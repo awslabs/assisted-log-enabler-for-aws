@@ -221,17 +221,17 @@ python3 assisted_log_enabler.py
 ██   ██ ███████ ███████ ██ ███████    ██    ███████ ██████  
                                                            
 
-                ██       ██████   ██████                   
-                ██      ██    ██ ██                        
-                ██      ██    ██ ██   ███                  
-                ██      ██    ██ ██    ██                  
-                ███████  ██████   ██████                    
-                                                            
+                ██       ██████   ██████ 
+                ██      ██    ██ ██      
+                ██      ██    ██ ██   ███ 
+                ██      ██    ██ ██    ██ 
+                ███████  ██████   ██████  
+                         
 
-███████ ███    ██  █████  ██████  ██      ███████ ██████    
-██      ████   ██ ██   ██ ██   ██ ██      ██      ██   ██   
-█████   ██ ██  ██ ███████ ██████  ██      █████   ██████    
-██      ██  ██ ██ ██   ██ ██   ██ ██      ██      ██   ██   
+███████ ███    ██  █████  ██████  ██      ███████ ██████ 
+██      ████   ██ ██   ██ ██   ██ ██      ██      ██   ██ 
+█████   ██ ██  ██ ███████ ██████  ██      █████   ██████  
+██      ██  ██ ██ ██   ██ ██   ██ ██      ██      ██   ██ 
 ███████ ██   ████ ██   ██ ██████  ███████ ███████ ██   ██ 
          Joshua "DozerCat" McKiddy - Customer Incident Response Team (CIRT) - AWS
          Cydney "StudyCat" Stude - Customer Incident Response Team (AWS) - Twitter: @cydneystude
@@ -445,11 +445,11 @@ To run Assisted Log Enabler for AWS on GovCloud, make the following adjustments 
 2. Replace all ARNs to use the GovCloud ARN format (Switch `arn:aws` to `arn:aws-us-gov`)
 3. Set LocationConstraint in bucket creation for WAFv2 logging function (`wafv2_logs`) to a GovCloud region, for example:
 ```
-s3.create_bucket( 
-   Bucket=bucket_name, 
-   CreateBucketConfiguration={ 
-      "LocationConstraint": "us-gov-east-1" 
-   } 
+s3.create_bucket(
+   Bucket=bucket_name,
+   CreateBucketConfiguration={
+      "LocationConstraint": "us-gov-east-1"
+   }
 )
 ```
 
