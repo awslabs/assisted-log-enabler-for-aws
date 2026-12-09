@@ -82,7 +82,9 @@ The following permissions are needed within AWS IAM for Assisted Log Enabler for
 "guardduty:DescribePublishingDestination",
 "wafv2:ListWebACLs",
 "wafv2:ListLoggingConfigurations",
-"wafv2:PutLoggingConfiguration"
+"wafv2:PutLoggingConfiguration",
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration"
 
 # For adding AWS CloudTrail logs:
 "s3:GetBucketPolicy",
@@ -164,6 +166,15 @@ The following permissions are needed within AWS IAM for Assisted Log Enabler for
 "wafv2:ListLoggingConfigurations",
 "wafv2:PutLoggingConfiguration"
 
+# For adding Amazon Bedrock Model Invocation Logging:
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration"
+
+# For cleanup of Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS:
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration",
+"bedrock:DeleteModelInvocationLoggingConfiguration"
+
 # For cleanup of Amazon Route 53 Resolver Query Logs created by Assisted Log Enabler for AWS:
 "route53resolver:ListResolverQueryLogConfigs",
 "route53resolver:ListTagsForResource",
@@ -239,11 +250,13 @@ usage: assisted_log_enabler.py [-h] [--mode MODE] [--bucket BUCKET]
                                [--exclude_accounts ACCOUNT_NUMBERS] [--all]
                                [--eks] [--vpcflow] [--r53querylogs] [--s3logs]
                                [--lblogs] [--cloudtrail] [--guardduty]
-                               [--wafv2] [--single_r53querylogs]
+                               [--wafv2] [--bedrock]
+                               [--single_r53querylogs]
                                [--single_cloudtrail] [--single_vpcflow]
                                [--single_all] [--single_s3logs]
                                [--single_lblogs] [--single_guardduty]
-                               [--single_wafv2] [--single_account]
+                               [--single_wafv2] [--single_bedrock]
+                               [--single_account]
                                [--multi_account]
 
 Assisted Log Enabler - Find resources that are not logging, and turn them on.
@@ -285,6 +298,7 @@ Single & Multi Account Options:
                         S3 bucket. Will used specified bucket. WARNING: This
                         creates a KMS Key to export findings.
   --wafv2               Turns on AWS WAFv2 Logs.
+  --bedrock             Turns on Bedrock Model Invocation logging.
 
 Cleanup Options:
   Use these flags to choose which resources you want to turn logging off
@@ -307,6 +321,8 @@ Cleanup Options:
                         Log Enabler for AWS.
   --single_wafv2        Removes AWS WAFv2 Logging Configurations created by
                         Assisted Log Enabler for AWS.
+  --single_bedrock      Removes Amazon Bedrock Model Invocation Logging
+                        created by Assisted Log Enabler for AWS.
 
 Dry Run Options:
   Use these flags to run Assisted Log Enabler for AWS in Dry Run mode.
@@ -351,6 +367,8 @@ python3 assisted_log_enabler.py --mode single_account --lblogs
 python3 assisted_log_enabler.py --mode single_account --guardduty
 # NEW! For WAFv2 Logs:
 python3 assisted_log_enabler.py --mode single_account --wafv2
+# For Amazon Bedrock Model Invocation Logging (skips Regions that already log to S3 or CloudWatch):
+python3 assisted_log_enabler.py --mode single_account --bedrock
 ```
 
 ### Step-by-Step Instructions (for running in AWS CloudShell, multi account mode)
@@ -416,6 +434,8 @@ python3 assisted_log_enabler.py --mode multi_account --lblogs
 python3 assisted_log_enabler.py --mode multi_account --guardduty
 # NEW! For WAFv2 Logs:
 python3 assisted_log_enabler.py --mode multi_account --wafv2
+# For Amazon Bedrock Model Invocation Logging (skips Regions that already log to S3 or CloudWatch):
+python3 assisted_log_enabler.py --mode multi_account --bedrock
 
 ```
 
@@ -486,6 +506,8 @@ python3 assisted_log_enabler.py --mode cleanup --single_lblogs
 python3 assisted_log_enabler.py --mode cleanup --single_guardduty
 # NEW! To remove WAFv2 logging created by Assisted Log Enabler for AWS (single account):
 python3 assisted_log_enabler.py --mode cleanup --single_wafv2
+# To remove Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS (single account). Needs bedrock:DeleteModelInvocationLoggingConfiguration:
+python3 assisted_log_enabler.py --mode cleanup --single_bedrock
 ```
 
 ## Shared Responsibility Model

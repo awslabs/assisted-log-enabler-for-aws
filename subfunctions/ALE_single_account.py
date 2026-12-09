@@ -835,6 +835,89 @@ def wafv2_logs():
         except Exception as exception_handle:
             logging.error(exception_handle)
 
+def bedrock_logs(region_list, unique_end):
+    """Function to turn on Bedrock Model Invocation Logging"""
+    account_number = sts.get_caller_identity()["Account"]
+    for aws_region in region_list:
+        logging.info("Checking Bedrock Model Invocation Logging in region " + aws_region + ".")
+        bedrock = boto3.client('bedrock', region_name=aws_region)
+        s3 = boto3.client('s3', region_name=aws_region)
+        try:
+            logging.info("GetModelInvocationLoggingConfiguration API Call")
+            logging_config = bedrock.get_model_invocation_logging_configuration()
+            existing_config = logging_config.get('loggingConfig', {})
+            existing_s3 = existing_config.get('s3Config', {}).get('bucketName')
+            existing_cw = existing_config.get('cloudWatchConfig', {}).get('logGroupName')
+            if existing_s3 or existing_cw:
+                # Leave any existing destination alone: PutModelInvocationLoggingConfiguration replaces the whole configuration.
+                logging.info("Bedrock Model Invocation Logging is already enabled " + "in region " + aws_region + ". S3 bucket: " + str(existing_s3) + ", CloudWatch log group: " + str(existing_cw) + ". No action needed.")
+            else:
+                logging.info("Bedrock Model Invocation Logging is NOT enabled in region " + aws_region + ". Enabling now.")
+                bucket_name = "aws-bedrock-logs-" + account_number + "-" + aws_region + "-" + unique_end
+                logging.info("CreateBucket API Call")
+                if aws_region == 'us-east-1':
+                    s3.create_bucket(Bucket=bucket_name)
+                else:
+                    s3.create_bucket(
+                        Bucket=bucket_name,
+                        CreateBucketConfiguration={'LocationConstraint': aws_region}
+                    )
+                logging.info("Bucket " + bucket_name + " Created.")
+                logging.info("PutBucketLifecycleConfiguration API Call")
+                s3.put_bucket_lifecycle_configuration(
+                    Bucket=bucket_name,
+                    LifecycleConfiguration={
+                        'Rules': [
+                            {
+                                'Expiration': {'Days': 400},
+                                'Status': 'Enabled',
+                                'Prefix': '',
+                                'ID': 'LogStorage',
+                                'Transitions': [
+                                    {'Days': 90, 'StorageClass': 'INTELLIGENT_TIERING'}
+                                ]
+                            }
+                        ]
+                    }
+                )
+                logging.info("PutBucketPolicy API Call")
+                s3.put_bucket_policy(
+                    Bucket=bucket_name,
+                    Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSBedrockLogDelivery", "Effect": "Allow", "Principal": { "Service": "bedrock.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::' + bucket_name + '/bedrock/*", "Condition": { "StringEquals": { "aws:SourceAccount": "' + account_number + '" } } }, { "Sid": "AWSBedrockGetBucketLocation", "Effect": "Allow", "Principal": { "Service": "bedrock.amazonaws.com" }, "Action": "s3:GetBucketLocation", "Resource": "arn:aws:s3:::' + bucket_name + '" } ] }'
+                )
+                logging.info("PutPublicAccessBlock API Call")
+                s3.put_public_access_block(
+                    Bucket=bucket_name,
+                    PublicAccessBlockConfiguration={
+                        'BlockPublicAcls': True,
+                        'IgnorePublicAcls': True,
+                        'BlockPublicPolicy': True,
+                        'RestrictPublicBuckets': True
+                    }
+                )
+                logging.info("PutModelInvocationLoggingConfiguration API Call")
+                bedrock.put_model_invocation_logging_configuration(
+                    loggingConfig={
+                        's3Config': {
+                            'bucketName': bucket_name,
+                            'keyPrefix': 'bedrock'
+                        },
+                        'textDataDeliveryEnabled': True,
+                        'imageDataDeliveryEnabled': True,
+                        'embeddingDataDeliveryEnabled': True
+                    }
+                )
+                logging.info("Bedrock Model Invocation Logging enabled in region " + aws_region + ". Logging to S3 bucket: " + bucket_name)
+        except ClientError as e:
+            if e.response['Error']['Code'] == 'UnrecognizedClientException':
+                logging.info("Bedrock is not available in region " + aws_region + ". Skipping.")
+            elif e.response['Error']['Code'] == 'AccessDeniedException':
+                logging.info("Bedrock is not accessible in region " + aws_region + ". Skipping.")
+            else:
+                logging.error(e)
+        except Exception as exception_handle:
+            logging.error(exception_handle)
+
 
 def run_eks():
     """Function that runs the defined EKS logging code"""
@@ -898,6 +981,14 @@ def run_wafv2_logs():
     wafv2_logs()
     logging.info("This is the end of the script. Please feel free to validate that logs have been turned on.")
 
+def run_bedrock_logs():
+    """Function that runs the defined Bedrock logging code"""
+    unique_end = random_string_generator()
+    bedrock_logs(region_list, unique_end)
+    logging.info("This is the end of the script. Please feel free to validate that logs have been turned on.")
+
+
+
 def lambda_handler(event, context, bucket_name='default', file_format='text'):
     """Function that runs all of the previously defined functions"""
     unique_end = random_string_generator()
@@ -913,6 +1004,7 @@ def lambda_handler(event, context, bucket_name='default', file_format='text'):
     s3_logs(region_list, unique_end)
     lb_logs(region_list, unique_end)
     wafv2_logs()
+    bedrock_logs(region_list,unique_end)
     logging.info("This is the end of the script. Please feel free to validate that logs have been turned on.")
 
 
