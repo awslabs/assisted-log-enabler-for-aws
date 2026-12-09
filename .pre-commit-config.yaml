@@ -1,0 +1,19 @@
+# Legal text is kept byte-for-byte.
+exclude: ^(LICENSE|NOTICE|THIRD-PARTY)$
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        # CloudFormation templates use !Sub/!Ref tags
+        args: [--unsafe]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+  - repo: https://github.com/PyCQA/isort
+    rev: 9.0.2
+    hooks:
+      - id: isort
+  - repo: https://github.com/psf/black
+    rev: 26.12.0
+    hooks:
+      - id: black

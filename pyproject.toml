@@ -1,0 +1,8 @@
+[tool.black]
+# Keep the existing single-quote style so formatting does not rewrite every string.
+skip-string-normalization = true
+line-length = 120
+
+[tool.isort]
+profile = "black"
+line_length = 120
