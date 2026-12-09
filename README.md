@@ -82,7 +82,9 @@ The following permissions are needed within AWS IAM for Assisted Log Enabler for
 "guardduty:DescribePublishingDestination",
 "wafv2:ListWebACLs",
 "wafv2:ListLoggingConfigurations",
-"wafv2:PutLoggingConfiguration"
+"wafv2:PutLoggingConfiguration",
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration"
 
 # For adding AWS CloudTrail logs:
 "s3:GetBucketPolicy",
@@ -164,6 +166,21 @@ The following permissions are needed within AWS IAM for Assisted Log Enabler for
 "wafv2:ListLoggingConfigurations",
 "wafv2:PutLoggingConfiguration"
 
+# For adding Amazon Bedrock Model Invocation Logging:
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration",
+"s3:CreateBucket",
+"s3:DeleteBucket",
+"s3:PutBucketPublicAccessBlock",
+"s3:PutEncryptionConfiguration",
+"s3:PutLifecycleConfiguration",
+"s3:PutBucketPolicy"
+
+# For cleanup of Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS:
+"bedrock:GetModelInvocationLoggingConfiguration",
+"bedrock:PutModelInvocationLoggingConfiguration",
+"bedrock:DeleteModelInvocationLoggingConfiguration"
+
 # For cleanup of Amazon Route 53 Resolver Query Logs created by Assisted Log Enabler for AWS:
 "route53resolver:ListResolverQueryLogConfigs",
 "route53resolver:ListTagsForResource",
@@ -210,17 +227,17 @@ python3 assisted_log_enabler.py
 ██   ██ ███████ ███████ ██ ███████    ██    ███████ ██████  
                                                            
 
-                ██       ██████   ██████                   
-                ██      ██    ██ ██                        
-                ██      ██    ██ ██   ███                  
-                ██      ██    ██ ██    ██                  
-                ███████  ██████   ██████                    
-                                                            
+                ██       ██████   ██████ 
+                ██      ██    ██ ██      
+                ██      ██    ██ ██   ███ 
+                ██      ██    ██ ██    ██ 
+                ███████  ██████   ██████  
+                         
 
-███████ ███    ██  █████  ██████  ██      ███████ ██████    
-██      ████   ██ ██   ██ ██   ██ ██      ██      ██   ██   
-█████   ██ ██  ██ ███████ ██████  ██      █████   ██████    
-██      ██  ██ ██ ██   ██ ██   ██ ██      ██      ██   ██   
+███████ ███    ██  █████  ██████  ██      ███████ ██████ 
+██      ████   ██ ██   ██ ██   ██ ██      ██      ██   ██ 
+█████   ██ ██  ██ ███████ ██████  ██      █████   ██████  
+██      ██  ██ ██ ██   ██ ██   ██ ██      ██      ██   ██ 
 ███████ ██   ████ ██   ██ ██████  ███████ ███████ ██   ██ 
          Joshua "DozerCat" McKiddy - Customer Incident Response Team (CIRT) - AWS
          Cydney "StudyCat" Stude - Customer Incident Response Team (AWS) - Twitter: @cydneystude
@@ -239,11 +256,13 @@ usage: assisted_log_enabler.py [-h] [--mode MODE] [--bucket BUCKET]
                                [--exclude_accounts ACCOUNT_NUMBERS] [--all]
                                [--eks] [--vpcflow] [--r53querylogs] [--s3logs]
                                [--lblogs] [--cloudtrail] [--guardduty]
-                               [--wafv2] [--single_r53querylogs]
+                               [--wafv2] [--bedrock]
+                               [--single_r53querylogs]
                                [--single_cloudtrail] [--single_vpcflow]
                                [--single_all] [--single_s3logs]
                                [--single_lblogs] [--single_guardduty]
-                               [--single_wafv2] [--single_account]
+                               [--single_wafv2] [--single_bedrock]
+                               [--single_account]
                                [--multi_account]
 
 Assisted Log Enabler - Find resources that are not logging, and turn them on.
@@ -285,6 +304,7 @@ Single & Multi Account Options:
                         S3 bucket. Will used specified bucket. WARNING: This
                         creates a KMS Key to export findings.
   --wafv2               Turns on AWS WAFv2 Logs.
+  --bedrock             Turns on Bedrock Model Invocation logging.
 
 Cleanup Options:
   Use these flags to choose which resources you want to turn logging off
@@ -307,6 +327,8 @@ Cleanup Options:
                         Log Enabler for AWS.
   --single_wafv2        Removes AWS WAFv2 Logging Configurations created by
                         Assisted Log Enabler for AWS.
+  --single_bedrock      Removes Amazon Bedrock Model Invocation Logging
+                        created by Assisted Log Enabler for AWS.
 
 Dry Run Options:
   Use these flags to run Assisted Log Enabler for AWS in Dry Run mode.
@@ -317,6 +339,13 @@ Dry Run Options:
                         a multi-account AWS environment, using AWS
                         Organizations.
 ```
+
+### Amazon Bedrock model invocation logging (included in `--all`)
+`--all` (single account, multi account and the Lambda handler) now also turns on Amazon Bedrock model invocation logging. You can turn on only this log type with `--bedrock`.
+
+* **What is stored:** the prompt and response text of Bedrock model calls, plus image and embedding data, in a new S3 bucket per Region (`aws-bedrock-logs-<account>-<region>-<id>`). This data can be sensitive. The bucket blocks public access, uses SSE-S3 encryption and denies non-TLS access, and objects expire after 400 days.
+* **What is skipped:** a Region that already has model invocation logging to S3 or CloudWatch is left unchanged.
+* **Cleanup:** `--mode cleanup --single_bedrock` (and `--single_all`) turns the logging off but keeps the S3 bucket and the logs in it. Delete the bucket yourself when you no longer need the logs.
 
 ### Step-by-Step Instructions (for running in AWS CloudShell, single account mode)
 1. Log into the AWS Console of the account you want to run the Assisted Log Enabler for AWS.
@@ -333,7 +362,7 @@ cd assisted-log-enabler-for-aws
 ```
 5. Run the following command to run the Assisted Log Enabler in single account mode, for the AWS service or services you want to check for:
 ```
-# For all services:
+# For all services (includes Bedrock model invocation logging, see the note above):
 python3 assisted_log_enabler.py --mode single_account --all
 # For Amazon EKS:
 python3 assisted_log_enabler.py --mode single_account --eks
@@ -351,6 +380,8 @@ python3 assisted_log_enabler.py --mode single_account --lblogs
 python3 assisted_log_enabler.py --mode single_account --guardduty
 # NEW! For WAFv2 Logs:
 python3 assisted_log_enabler.py --mode single_account --wafv2
+# For Amazon Bedrock Model Invocation Logging (skips Regions that already log to S3 or CloudWatch):
+python3 assisted_log_enabler.py --mode single_account --bedrock
 ```
 
 ### Step-by-Step Instructions (for running in AWS CloudShell, multi account mode)
@@ -400,7 +431,7 @@ cd assisted-log-enabler-for-aws
 ```
 23. Run the following command to run the Assisted Log Enabler in multi account mode, for the AWS service or services you want to check for:
 ```
-# For all services:
+# For all services (includes Bedrock model invocation logging, see the note above):
 python3 assisted_log_enabler.py --mode multi_account --all
 # For Amazon EKS:
 python3 assisted_log_enabler.py --mode multi_account --eks
@@ -416,6 +447,8 @@ python3 assisted_log_enabler.py --mode multi_account --lblogs
 python3 assisted_log_enabler.py --mode multi_account --guardduty
 # NEW! For WAFv2 Logs:
 python3 assisted_log_enabler.py --mode multi_account --wafv2
+# For Amazon Bedrock Model Invocation Logging (skips Regions that already log to S3 or CloudWatch):
+python3 assisted_log_enabler.py --mode multi_account --bedrock
 
 ```
 
@@ -425,11 +458,11 @@ To run Assisted Log Enabler for AWS on GovCloud, make the following adjustments 
 2. Replace all ARNs to use the GovCloud ARN format (Switch `arn:aws` to `arn:aws-us-gov`)
 3. Set LocationConstraint in bucket creation for WAFv2 logging function (`wafv2_logs`) to a GovCloud region, for example:
 ```
-s3.create_bucket( 
-   Bucket=bucket_name, 
-   CreateBucketConfiguration={ 
-      "LocationConstraint": "us-gov-east-1" 
-   } 
+s3.create_bucket(
+   Bucket=bucket_name,
+   CreateBucketConfiguration={
+      "LocationConstraint": "us-gov-east-1"
+   }
 )
 ```
 
@@ -486,6 +519,8 @@ python3 assisted_log_enabler.py --mode cleanup --single_lblogs
 python3 assisted_log_enabler.py --mode cleanup --single_guardduty
 # NEW! To remove WAFv2 logging created by Assisted Log Enabler for AWS (single account):
 python3 assisted_log_enabler.py --mode cleanup --single_wafv2
+# To remove Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS (single account). Keeps the S3 bucket and its logs. Needs bedrock:DeleteModelInvocationLoggingConfiguration:
+python3 assisted_log_enabler.py --mode cleanup --single_bedrock
 ```
 
 ## Shared Responsibility Model

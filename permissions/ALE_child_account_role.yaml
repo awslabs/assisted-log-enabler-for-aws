@@ -40,6 +40,8 @@ Resources:
               - ec2:DescribeFlowLogs
               - s3:PutBucketPolicy
               - s3:CreateBucket
+              - s3:DeleteBucket
+              - s3:PutEncryptionConfiguration
               - s3:GetBucketPolicy
               - cloudtrail:DescribeTrails
               - cloudtrail:CreateTrail
@@ -83,6 +85,8 @@ Resources:
               - wafv2:ListWebACLs
               - wafv2:ListLoggingConfigurations
               - wafv2:PutLoggingConfiguration
+              - bedrock:GetModelInvocationLoggingConfiguration
+              - bedrock:PutModelInvocationLoggingConfiguration
             Resource: '*'
             Condition:
               StringEquals:
@@ -100,7 +104,7 @@ Resources:
             Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/aws-service-role/guardduty.amazonaws.com/AWSServiceRoleForAmazonGuardDuty
             Condition:
               StringLike:
-                'iam:AWSServiceName': 
+                'iam:AWSServiceName':
                   - 'guardduty.amazonaws.com'
                   - 'malware-protection.guardduty.amazonaws.com'
           - Effect: Allow
@@ -133,7 +137,7 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              AWS: 
+              AWS:
               - !Ref SourceAccountNumber
             Action:
               - sts:AssumeRole

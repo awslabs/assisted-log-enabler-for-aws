@@ -14,7 +14,10 @@
                 "route53resolver:ListTagsForResource",
                 "route53resolver:ListResolverQueryLogConfigAssociations",
                 "route53resolver:DisassociateResolverQueryLogConfig",
-                "route53resolver:DeleteResolverQueryLogConfig"
+                "route53resolver:DeleteResolverQueryLogConfig",
+                "bedrock:GetModelInvocationLoggingConfiguration",
+                "bedrock:PutModelInvocationLoggingConfiguration",
+                "bedrock:DeleteModelInvocationLoggingConfiguration"
             ],
             "Resource": "*",
             "Condition": {
