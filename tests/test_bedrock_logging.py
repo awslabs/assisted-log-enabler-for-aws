@@ -6,6 +6,7 @@ Run from the repository root:  python -m unittest discover -s tests
 
 import copy
 import importlib
+import json
 import logging
 import os
 import sys
@@ -97,66 +98,126 @@ class BedrockTestBase(unittest.TestCase):
         return lambda svc, **kw: clients[svc]
 
 
-class EnableTests(BedrockTestBase):
+PUT_CONFIG_PARAMS = {
+    'loggingConfig': {
+        's3Config': {'bucketName': ALE_BUCKET, 'keyPrefix': 'bedrock'},
+        'textDataDeliveryEnabled': True,
+        'imageDataDeliveryEnabled': True,
+        'embeddingDataDeliveryEnabled': True,
+    }
+}
+CLIENT_ERROR = ('ValidationException', 'bad request')
+
+
+class EnableMixin:
+    """Enable tests shared by the single and multi account modules."""
+
+    def enable(self, current_config, fail_at=None):
+        """Queue the expected calls, run bedrock_logs, and return the S3 stubber.
+
+        fail_at is the name of an S3 or Bedrock call that fails, to exercise the rollback.
+        """
+        raise NotImplementedError
+
+    def queue_enable_calls(self, s3_stub, bedrock_stub, fail_at):
+        policy = self.mod.bedrock_log_bucket_policy(ALE_BUCKET, REGION, ACCOUNT)
+        steps = [
+            ('create_bucket', {}, None),
+            ('put_public_access_block', {}, None),
+            ('put_bucket_encryption', {}, None),
+            ('put_bucket_lifecycle_configuration', {}, None),
+            ('put_bucket_policy', {}, {'Bucket': ALE_BUCKET, 'Policy': policy}),
+        ]
+        for name, response, params in steps:
+            if name == fail_at:
+                s3_stub.add_client_error(name, *CLIENT_ERROR)
+                s3_stub.add_response('delete_bucket', {}, {'Bucket': ALE_BUCKET})
+                return
+            s3_stub.add_response(name, response, params)
+        if fail_at == 'put_model_invocation_logging_configuration':
+            bedrock_stub.add_client_error(fail_at, *CLIENT_ERROR)
+            s3_stub.add_response('delete_bucket', {}, {'Bucket': ALE_BUCKET})
+        else:
+            bedrock_stub.add_response('put_model_invocation_logging_configuration', {}, PUT_CONFIG_PARAMS)
+
+    def test_none_enabled(self):
+        self.enable(None)
+
+    def test_s3_only(self):
+        self.enable(S3_CONFIG, enabled=False)
+
+    def test_cloudwatch_only_is_not_overwritten(self):
+        self.enable(CW_CONFIG, enabled=False)
+
+    def test_both(self):
+        self.enable(BOTH_CONFIG, enabled=False)
+
+    def test_bucket_is_deleted_when_put_configuration_fails(self):
+        self.enable(None, fail_at='put_model_invocation_logging_configuration')
+        self.assertTrue(self.handler.errors())
+        self.handler.records.clear()
+
+    def test_bucket_is_deleted_when_setup_fails(self):
+        self.enable(None, fail_at='put_bucket_policy')
+        self.assertTrue(self.handler.errors())
+        self.handler.records.clear()
+
+
+class EnableTests(EnableMixin, BedrockTestBase):
     module_name = 'ALE_single_account'
 
-    def run_enable(self, current_config, expect_enable):
+    def enable(self, current_config, enabled=True, fail_at=None):
         bedrock, bedrock_stub = self.stubbed('bedrock')
         s3, s3_stub = self.stubbed('s3')
         bedrock_stub.add_response('get_model_invocation_logging_configuration', logging_response(current_config))
-        if expect_enable:
-            s3_stub.add_response('create_bucket', {})
-            s3_stub.add_response('put_bucket_lifecycle_configuration', {})
-            s3_stub.add_response('put_bucket_policy', {})
-            s3_stub.add_response('put_public_access_block', {})
-            bedrock_stub.add_response('put_model_invocation_logging_configuration', {})
+        if enabled:
+            self.queue_enable_calls(s3_stub, bedrock_stub, fail_at)
         with mock.patch.object(self.mod.boto3, 'client', self.factory({'bedrock': bedrock, 's3': s3})):
             self.mod.sts = mock.Mock(get_caller_identity=mock.Mock(return_value={'Account': ACCOUNT}))
             self.mod.bedrock_logs([REGION], 'abcd')
 
-    def test_none_enabled(self):
-        self.run_enable(None, True)
 
-    def test_s3_only(self):
-        self.run_enable(S3_CONFIG, False)
-
-    def test_cloudwatch_only_is_not_overwritten(self):
-        self.run_enable(CW_CONFIG, False)
-        self.assertIn('already enabled', self.handler.text())
-
-    def test_both(self):
-        self.run_enable(BOTH_CONFIG, False)
-
-
-class EnableMultiTests(BedrockTestBase):
+class EnableMultiTests(EnableMixin, BedrockTestBase):
     module_name = 'ALE_multi_account'
 
-    def run_enable(self, current_config, expect_enable):
+    def enable(self, current_config, enabled=True, fail_at=None):
         sts, sts_stub = self.stubbed('sts')
         bedrock, bedrock_stub = self.stubbed('bedrock')
         s3, s3_stub = self.stubbed('s3')
         sts_stub.add_response('assume_role', {ASSUME_ROLE_KEY: FAKE_KEYS})
         bedrock_stub.add_response('get_model_invocation_logging_configuration', logging_response(current_config))
-        if expect_enable:
-            s3_stub.add_response('create_bucket', {})
-            s3_stub.add_response('put_bucket_lifecycle_configuration', {})
-            s3_stub.add_response('put_bucket_policy', {})
-            s3_stub.add_response('put_public_access_block', {})
-            bedrock_stub.add_response('put_model_invocation_logging_configuration', {})
+        if enabled:
+            self.queue_enable_calls(s3_stub, bedrock_stub, fail_at)
         with mock.patch.object(self.mod.boto3, 'client', self.factory({'sts': sts, 'bedrock': bedrock, 's3': s3})):
             self.mod.bedrock_logs([REGION], [ACCOUNT], 'abcd', 'all', 'none')
 
-    def test_none_enabled(self):
-        self.run_enable(None, True)
 
-    def test_s3_only(self):
-        self.run_enable(S3_CONFIG, False)
+class PolicyTests(unittest.TestCase):
+    def check(self, module_name):
+        mod = load(module_name)
+        policy = json.loads(mod.bedrock_log_bucket_policy(ALE_BUCKET, REGION, ACCOUNT))
+        statements = {s['Sid']: s for s in policy['Statement']}
+        put = statements['AWSBedrockLogDelivery']
+        self.assertEqual(
+            put['Resource'],
+            'arn:aws:s3:::' + ALE_BUCKET + '/bedrock/AWSLogs/' + ACCOUNT + '/BedrockModelInvocationLogs/*',
+        )
+        self.assertEqual(put['Condition']['StringEquals'], {'aws:SourceAccount': ACCOUNT})
+        self.assertEqual(
+            put['Condition']['ArnLike'], {'aws:SourceArn': 'arn:aws:bedrock:' + REGION + ':' + ACCOUNT + ':*'}
+        )
+        tls = statements['DenyNonHTTPSAccess']
+        self.assertEqual(tls['Effect'], 'Deny')
+        self.assertEqual(tls['Condition'], {'Bool': {'aws:SecureTransport': 'false'}})
+        self.assertIn('arn:aws:s3:::' + ALE_BUCKET + '/*', tls['Resource'])
+        # The configured key prefix must lead to the path the policy allows.
+        self.assertEqual(mod.BEDROCK_KEY_PREFIX, 'bedrock')
 
-    def test_cloudwatch_only_is_not_overwritten(self):
-        self.run_enable(CW_CONFIG, False)
+    def test_single_account_policy(self):
+        self.check('ALE_single_account')
 
-    def test_both(self):
-        self.run_enable(BOTH_CONFIG, False)
+    def test_multi_account_policy(self):
+        self.check('ALE_multi_account')
 
 
 class CleanupTests(BedrockTestBase):

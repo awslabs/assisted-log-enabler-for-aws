@@ -17,6 +17,8 @@
                 "ec2:DescribeFlowLogs",
                 "s3:PutBucketPolicy",
                 "s3:CreateBucket",
+                "s3:DeleteBucket",
+                "s3:PutEncryptionConfiguration",
                 "s3:GetBucketPolicy",
                 "cloudtrail:DescribeTrails",
                 "cloudtrail:CreateTrail",

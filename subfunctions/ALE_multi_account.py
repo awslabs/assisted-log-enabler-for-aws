@@ -1206,6 +1206,113 @@ def wafv2_logs(OrgAccountIdList, organization_id, included_accounts, excluded_ac
                     logging.error(exception_handle)
 
 
+BEDROCK_KEY_PREFIX = 'bedrock'
+
+
+def bedrock_log_bucket_policy(bucket_name, aws_region, account_number):
+    """Bucket policy that lets only Bedrock in this account and Region write model invocation logs over TLS."""
+    return json.dumps(
+        {
+            'Version': '2012-10-17',
+            'Statement': [
+                {
+                    'Sid': 'AWSBedrockLogDelivery',
+                    'Effect': 'Allow',
+                    'Principal': {'Service': 'bedrock.amazonaws.com'},
+                    'Action': 's3:PutObject',
+                    'Resource': 'arn:aws:s3:::'
+                    + bucket_name
+                    + '/'
+                    + BEDROCK_KEY_PREFIX
+                    + '/AWSLogs/'
+                    + account_number
+                    + '/BedrockModelInvocationLogs/*',
+                    'Condition': {
+                        'StringEquals': {'aws:SourceAccount': account_number},
+                        'ArnLike': {'aws:SourceArn': 'arn:aws:bedrock:' + aws_region + ':' + account_number + ':*'},
+                    },
+                },
+                {
+                    'Sid': 'AWSBedrockGetBucketLocation',
+                    'Effect': 'Allow',
+                    'Principal': {'Service': 'bedrock.amazonaws.com'},
+                    'Action': 's3:GetBucketLocation',
+                    'Resource': 'arn:aws:s3:::' + bucket_name,
+                },
+                {
+                    'Sid': 'DenyNonHTTPSAccess',
+                    'Effect': 'Deny',
+                    'Principal': '*',
+                    'Action': 's3:*',
+                    'Resource': ['arn:aws:s3:::' + bucket_name, 'arn:aws:s3:::' + bucket_name + '/*'],
+                    'Condition': {'Bool': {'aws:SecureTransport': 'false'}},
+                },
+            ],
+        }
+    )
+
+
+def delete_new_bedrock_log_bucket(s3, bucket_name):
+    """Roll back a bucket this run created but could not finish setting up. It is still empty."""
+    try:
+        logging.info("DeleteBucket API Call")
+        s3.delete_bucket(Bucket=bucket_name)
+        logging.info("Rolled back and deleted the new bucket " + bucket_name + ".")
+    except Exception as exception_handle:
+        logging.error("Could not delete the new bucket " + bucket_name + ", please remove it manually.")
+        logging.error(exception_handle)
+
+
+def create_bedrock_log_bucket(s3, bucket_name, aws_region, account_number):
+    """Create and secure the S3 bucket for Bedrock logs. Deletes the bucket again if any step fails."""
+    logging.info("CreateBucket API Call")
+    if aws_region == 'us-east-1':
+        s3.create_bucket(Bucket=bucket_name)
+    else:
+        s3.create_bucket(Bucket=bucket_name, CreateBucketConfiguration={'LocationConstraint': aws_region})
+    logging.info("Bucket " + bucket_name + " Created.")
+    try:
+        logging.info("PutPublicAccessBlock API Call")
+        s3.put_public_access_block(
+            Bucket=bucket_name,
+            PublicAccessBlockConfiguration={
+                'BlockPublicAcls': True,
+                'IgnorePublicAcls': True,
+                'BlockPublicPolicy': True,
+                'RestrictPublicBuckets': True,
+            },
+        )
+        logging.info("PutBucketEncryption API Call")
+        s3.put_bucket_encryption(
+            Bucket=bucket_name,
+            ServerSideEncryptionConfiguration={
+                'Rules': [{'ApplyServerSideEncryptionByDefault': {'SSEAlgorithm': 'AES256'}}]
+            },
+        )
+        logging.info("PutBucketLifecycleConfiguration API Call")
+        s3.put_bucket_lifecycle_configuration(
+            Bucket=bucket_name,
+            LifecycleConfiguration={
+                'Rules': [
+                    {
+                        'Expiration': {'Days': 400},
+                        'Status': 'Enabled',
+                        'Prefix': '',
+                        'ID': 'LogStorage',
+                        'Transitions': [{'Days': 90, 'StorageClass': 'INTELLIGENT_TIERING'}],
+                    }
+                ]
+            },
+        )
+        logging.info("PutBucketPolicy API Call")
+        s3.put_bucket_policy(
+            Bucket=bucket_name, Policy=bedrock_log_bucket_policy(bucket_name, aws_region, account_number)
+        )
+    except Exception:
+        delete_new_bedrock_log_bucket(s3, bucket_name)
+        raise
+
+
 def bedrock_logs(region_list, OrgAccountIdList, unique_end, included_accounts, excluded_accounts):
     """Function to turn on Bedrock Model Invocation Logging"""
     for org_account in OrgAccountIdList:
@@ -1271,59 +1378,20 @@ def bedrock_logs(region_list, OrgAccountIdList, unique_end, included_accounts, e
                             + ". Enabling now."
                         )
                         bucket_name = "aws-bedrock-logs-" + org_account + "-" + aws_region + "-" + unique_end
-                        logging.info("CreateBucket API Call")
-                        if aws_region == 'us-east-1':
-                            s3_ma.create_bucket(Bucket=bucket_name)
-                        else:
-                            s3_ma.create_bucket(
-                                Bucket=bucket_name, CreateBucketConfiguration={'LocationConstraint': aws_region}
+                        create_bedrock_log_bucket(s3_ma, bucket_name, aws_region, org_account)
+                        try:
+                            logging.info("PutModelInvocationLoggingConfiguration API Call")
+                            bedrock_ma.put_model_invocation_logging_configuration(
+                                loggingConfig={
+                                    's3Config': {'bucketName': bucket_name, 'keyPrefix': BEDROCK_KEY_PREFIX},
+                                    'textDataDeliveryEnabled': True,
+                                    'imageDataDeliveryEnabled': True,
+                                    'embeddingDataDeliveryEnabled': True,
+                                }
                             )
-                        logging.info("Bucket " + bucket_name + " Created.")
-                        logging.info("PutBucketLifecycleConfiguration API Call")
-                        s3_ma.put_bucket_lifecycle_configuration(
-                            Bucket=bucket_name,
-                            LifecycleConfiguration={
-                                'Rules': [
-                                    {
-                                        'Expiration': {'Days': 400},
-                                        'Status': 'Enabled',
-                                        'Prefix': '',
-                                        'ID': 'LogStorage',
-                                        'Transitions': [{'Days': 90, 'StorageClass': 'INTELLIGENT_TIERING'}],
-                                    }
-                                ]
-                            },
-                        )
-                        logging.info("PutBucketPolicy API Call")
-                        s3_ma.put_bucket_policy(
-                            Bucket=bucket_name,
-                            Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSBedrockLogDelivery", "Effect": "Allow", "Principal": { "Service": "bedrock.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-                            + bucket_name
-                            + '/bedrock/*", "Condition": { "StringEquals": { "aws:SourceAccount": "'
-                            + org_account
-                            + '" } } }, { "Sid": "AWSBedrockGetBucketLocation", "Effect": "Allow", "Principal": { "Service": "bedrock.amazonaws.com" }, "Action": "s3:GetBucketLocation", "Resource": "arn:aws:s3:::'
-                            + bucket_name
-                            + '" } ] }',
-                        )
-                        logging.info("PutPublicAccessBlock API Call")
-                        s3_ma.put_public_access_block(
-                            Bucket=bucket_name,
-                            PublicAccessBlockConfiguration={
-                                'BlockPublicAcls': True,
-                                'IgnorePublicAcls': True,
-                                'BlockPublicPolicy': True,
-                                'RestrictPublicBuckets': True,
-                            },
-                        )
-                        logging.info("PutModelInvocationLoggingConfiguration API Call")
-                        bedrock_ma.put_model_invocation_logging_configuration(
-                            loggingConfig={
-                                's3Config': {'bucketName': bucket_name, 'keyPrefix': 'bedrock'},
-                                'textDataDeliveryEnabled': True,
-                                'imageDataDeliveryEnabled': True,
-                                'embeddingDataDeliveryEnabled': True,
-                            }
-                        )
+                        except Exception:
+                            delete_new_bedrock_log_bucket(s3_ma, bucket_name)
+                            raise
                         logging.info(
                             "Bedrock Model Invocation Logging enabled in account "
                             + org_account

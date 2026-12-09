@@ -168,7 +168,13 @@ The following permissions are needed within AWS IAM for Assisted Log Enabler for
 
 # For adding Amazon Bedrock Model Invocation Logging:
 "bedrock:GetModelInvocationLoggingConfiguration",
-"bedrock:PutModelInvocationLoggingConfiguration"
+"bedrock:PutModelInvocationLoggingConfiguration",
+"s3:CreateBucket",
+"s3:DeleteBucket",
+"s3:PutBucketPublicAccessBlock",
+"s3:PutEncryptionConfiguration",
+"s3:PutLifecycleConfiguration",
+"s3:PutBucketPolicy"
 
 # For cleanup of Amazon Bedrock Model Invocation Logging created by Assisted Log Enabler for AWS:
 "bedrock:GetModelInvocationLoggingConfiguration",
