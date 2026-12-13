@@ -16,9 +16,21 @@ Parameters:
   SourceAccountNumber:
     Description: Please provide the source account that Assisted Log Enabler will be running from.
     Type: String
+    AllowedPattern: '^[0-9]{12}$'
+    ConstraintDescription: Must be a 12 digit AWS account number.
+  SourceRoleArn:
+    Description: >
+      Please provide the ARN of the IAM role in the source account that runs Assisted Log Enabler
+      (for example arn:aws:iam::111122223333:role/ALE-Runner). Only this role can assume the Assisted Log Enabler role
+      in this account. The wildcards * and ? are allowed.
+    Type: String
+    AllowedPattern: '^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/*?-]+$'
+    ConstraintDescription: Must be an IAM role ARN.
   OrgId:
     Description: Please provide the AWS Organization ID (e.g. o-abcdefg123)
     Type: String
+    AllowedPattern: '^o-[a-z0-9]{10,32}$'
+    ConstraintDescription: Must be an AWS Organization ID, for example o-abcdefg123.
 
 
 
@@ -31,60 +43,144 @@ Resources:
       PolicyDocument:
         Version: 2012-10-17
         Statement:
-          - Effect: Allow
+          # S3 buckets that Assisted Log Enabler creates in this account. The bucket names are fixed by the tool.
+          - Sid: ManageAssistedLogEnablerBuckets
+            Effect: Allow
             Action:
-              - logs:CreateLogDelivery
-              - ec2:CreateFlowLogs
-              - ec2:DescribeVpcs
-              - s3:PutLifecycleConfiguration
-              - ec2:DescribeFlowLogs
-              - s3:PutBucketPolicy
               - s3:CreateBucket
               - s3:DeleteBucket
-              - s3:PutEncryptionConfiguration
               - s3:GetBucketPolicy
-              - cloudtrail:DescribeTrails
-              - cloudtrail:CreateTrail
-              - s3:PutObject
-              - cloudtrail:StartLogging
-              - eks:UpdateClusterConfig
-              - eks:ListClusters
-              - route53resolver:ListResolverQueryLogConfigAssociations
-              - route53resolver:CreateResolverQueryLogConfig
-              - route53resolver:AssociateResolverQueryLogConfig
-              - route53resolver:TagResource
-              - s3:PutBucketLogging
-              - s3:GetBucketLogging
-              - s3:ListBucket
-              - s3:ListAllMyBuckets
-              - s3:GetBucketLocation
+              - s3:PutBucketPolicy
+              - s3:PutEncryptionConfiguration
+              - s3:PutLifecycleConfiguration
+              - s3:PutBucketPublicAccessBlock
               - s3:GetBucketAcl
               - s3:PutBucketAcl
-              - s3:PutBucketPublicAccessBlock
-              - s3:PutBucketLifecycleConfiguration
+              - s3:ListBucket
+              - s3:PutObject
               - s3:GetObject
-              - elb:DescribeLoadBalancers
-              - elb:DescribeLoadBalancerAttributes
-              - elb:ModifyLoadBalancerAttributes
-              - elbv2:DescribeLoadBalancers
-              - elbv2:DescribeLoadBalancerAttributes
-              - elbv2:ModifyLoadBalancerAttributes
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::aws-s3-log-collection-${AWS::AccountId}-*
+              - !Sub arn:${AWS::Partition}:s3:::aws-s3-log-collection-${AWS::AccountId}-*/*
+              - !Sub arn:${AWS::Partition}:s3:::aws-lb-log-collection-${AWS::AccountId}-*
+              - !Sub arn:${AWS::Partition}:s3:::aws-lb-log-collection-${AWS::AccountId}-*/*
+              - !Sub arn:${AWS::Partition}:s3:::aws-bedrock-logs-${AWS::AccountId}-*
+              - !Sub arn:${AWS::Partition}:s3:::aws-bedrock-logs-${AWS::AccountId}-*/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          # Server access logging is turned on for buckets that already exist, so their names are not known ahead of
+          # time. The buckets are limited to the ones owned by this account.
+          - Sid: ConfigureServerAccessLogging
+            Effect: Allow
+            Action:
+              - s3:GetBucketLogging
+              - s3:PutBucketLogging
+              - s3:GetBucketLocation
+            Resource: !Sub arn:${AWS::Partition}:s3:::*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+                's3:ResourceAccount': !Ref AWS::AccountId
+          - Sid: CreateVpcFlowLogs
+            Effect: Allow
+            Action:
+              - ec2:CreateFlowLogs
+            Resource:
+              - !Sub arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/*
+              - !Sub arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc-flow-log/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: TagVpcFlowLogs
+            Effect: Allow
+            Action:
+              - ec2:CreateTags
+            Resource: !Sub arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc-flow-log/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+                'ec2:CreateAction': CreateFlowLogs
+          - Sid: ManageCloudTrail
+            Effect: Allow
+            Action:
+              - cloudtrail:CreateTrail
+              - cloudtrail:StartLogging
+            Resource: !Sub arn:${AWS::Partition}:cloudtrail:*:${AWS::AccountId}:trail/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: UpdateEksClusterLogging
+            Effect: Allow
+            Action:
+              - eks:UpdateClusterConfig
+            Resource: !Sub arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: ManageRoute53ResolverQueryLogs
+            Effect: Allow
+            Action:
+              - route53resolver:CreateResolverQueryLogConfig
+              - route53resolver:AssociateResolverQueryLogConfig
+              - route53resolver:DisassociateResolverQueryLogConfig
+              - route53resolver:DeleteResolverQueryLogConfig
+              - route53resolver:TagResource
+              - route53resolver:ListTagsForResource
+            Resource: !Sub arn:${AWS::Partition}:route53resolver:*:${AWS::AccountId}:resolver-query-log-config/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: ModifyLoadBalancerAttributes
+            Effect: Allow
+            Action:
+              - elasticloadbalancing:ModifyLoadBalancerAttributes
+            Resource: !Sub arn:${AWS::Partition}:elasticloadbalancing:*:${AWS::AccountId}:loadbalancer/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: ManageGuardDuty
+            Effect: Allow
+            Action:
+              - guardduty:GetDetector
+              - guardduty:UpdateDetector
+              - guardduty:TagResource
+              - guardduty:DescribePublishingDestination
+            Resource: !Sub arn:${AWS::Partition}:guardduty:*:${AWS::AccountId}:detector/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          - Sid: PutWafLoggingConfiguration
+            Effect: Allow
+            Action:
+              - wafv2:PutLoggingConfiguration
+            Resource:
+              - !Sub arn:${AWS::Partition}:wafv2:*:${AWS::AccountId}:regional/webacl/*/*
+              - !Sub arn:${AWS::Partition}:wafv2:*:${AWS::AccountId}:global/webacl/*/*
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgId': !Ref OrgId
+          # These actions have no resource type in the Service Authorization Reference, or are List/Describe calls
+          # that run before a resource exists. Resource "*" is the only form the API accepts for them.
+          - Sid: NoResourceLevelPermissions
+            Effect: Allow
+            Action:
+              - logs:CreateLogDelivery
+              - ec2:DescribeVpcs
+              - ec2:DescribeFlowLogs
+              - s3:ListAllMyBuckets
+              - cloudtrail:DescribeTrails
+              - eks:ListClusters
+              - route53resolver:ListResolverQueryLogConfigs
+              - route53resolver:ListResolverQueryLogConfigAssociations
               - elasticloadbalancing:DescribeLoadBalancers
               - elasticloadbalancing:DescribeLoadBalancerAttributes
-              - elasticloadbalancing:ModifyLoadBalancerAttributes
-              - eks:ListClusters
-              - ec2:CreateTags
               - guardduty:ListDetectors
-              - guardduty:GetDetector
-              - guardduty:TagResource
               - guardduty:CreateDetector
-              - guardduty:UpdateDetector
               - guardduty:ListPublishingDestinations
               - guardduty:CreatePublishingDestination
-              - guardduty:DescribePublishingDestination
               - wafv2:ListWebACLs
               - wafv2:ListLoggingConfigurations
-              - wafv2:PutLoggingConfiguration
               - bedrock:GetModelInvocationLoggingConfiguration
               - bedrock:PutModelInvocationLoggingConfiguration
             Resource: '*'
@@ -111,17 +207,6 @@ Resources:
             Action:
               - iam:GetRole
             Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/aws-service-role/malware-protection.guardduty.amazonaws.com/AWSServiceRoleForAmazonGuardDutyMalwareProtection
-          - Effect: Allow
-            Action:
-              - route53resolver:ListResolverQueryLogConfigs
-              - route53resolver:ListTagsForResource
-              - route53resolver:ListResolverQueryLogConfigAssociations
-              - route53resolver:DisassociateResolverQueryLogConfig
-              - route53resolver:DeleteResolverQueryLogConfig
-            Resource: '*'
-            Condition:
-              StringEquals:
-                'aws:PrincipalOrgId': !Ref OrgId
 
   AssistedLogEnablerRole:
     Type: AWS::IAM::Role
@@ -137,7 +222,11 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              AWS:
-              - !Ref SourceAccountNumber
+              AWS: !Sub arn:${AWS::Partition}:iam::${SourceAccountNumber}:root
             Action:
               - sts:AssumeRole
+            Condition:
+              StringEquals:
+                'aws:PrincipalOrgID': !Ref OrgId
+              ArnLike:
+                'aws:PrincipalArn': !Ref SourceRoleArn

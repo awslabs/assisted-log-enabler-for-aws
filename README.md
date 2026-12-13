@@ -397,6 +397,7 @@ python3 assisted_log_enabler.py --mode single_account --bedrock
    * AssistedLogEnablerPolicyName: You can leave this default, but you can also change it if desired.
    * OrgId: Provide the AWS Organization ID
    * SourceAccountNumber: Provide the source AWS account number that the Assisted Log Enabler for AWS will be running.
+   * SourceRoleArn: Provide the ARN of the IAM role in that source account that runs the Assisted Log Enabler for AWS (for example `arn:aws:iam::111122223333:role/ALE-Runner`). Only this role can assume the Assisted Log Enabler role, and only from within the AWS Organization given in OrgId. If you run the tool from AWS Lambda, use the Lambda execution role. When updating a stack deployed from an earlier version of the template, this new parameter must be supplied.
 8. In Step 3, add any tags that you desire, as well as any permissions options that you want to select.
    * The service-managed permissions work just fine for Assisted Log Enabler for AWS, but you can use self-service permissions if desired.
 9. In Step 4, under Deployment targets, select the option that fits for your AWS Organization.
@@ -415,6 +416,7 @@ python3 assisted_log_enabler.py --mode single_account --bedrock
    * AssistedLogEnablerPolicyName: You can leave this default, but you can also change it if desired.
    * OrgId: Provide the AWS Organization ID
    * SourceAccountNumber: Provide the source AWS account number that the Assisted Log Enabler for AWS will be running.
+   * SourceRoleArn: Provide the ARN of the IAM role in that source account that runs the Assisted Log Enabler for AWS (for example `arn:aws:iam::111122223333:role/ALE-Runner`). Only this role can assume the Assisted Log Enabler role, and only from within the AWS Organization given in OrgId. If you run the tool from AWS Lambda, use the Lambda execution role. When updating a stack deployed from an earlier version of the template, this new parameter must be supplied.
 18. In Step 3, add any tags that you desire, as well as any permissions options that you want to select.
    * The service-managed permissions work just fine for Assisted Log Enabler for AWS, but you can use self-service permissions if desired.
 19. In Step 5, review the settings you've set in the previous steps. If all is correct, check the box that states "I acknowledge that AWS CloudFormation might create IAM resources with custom names."
