@@ -10,21 +10,23 @@
             "Sid": "AssistedLogEnablerCleanup1",
             "Effect": "Allow",
             "Action": [
-                "route53resolver:ListResolverQueryLogConfigs",
-                "route53resolver:ListTagsForResource",
-                "route53resolver:ListResolverQueryLogConfigAssociations",
                 "route53resolver:DisassociateResolverQueryLogConfig",
                 "route53resolver:DeleteResolverQueryLogConfig",
+                "route53resolver:ListTagsForResource"
+            ],
+            "Resource": "arn:aws:route53resolver:*:<enter_account_number_here>:resolver-query-log-config/*"
+        },
+        {
+            "Sid": "AssistedLogEnablerCleanup2",
+            "Effect": "Allow",
+            "Action": [
+                "route53resolver:ListResolverQueryLogConfigs",
+                "route53resolver:ListResolverQueryLogConfigAssociations",
                 "bedrock:GetModelInvocationLoggingConfiguration",
                 "bedrock:PutModelInvocationLoggingConfiguration",
                 "bedrock:DeleteModelInvocationLoggingConfiguration"
             ],
-            "Resource": "*",
-            "Condition": {
-                "StringEquals": {
-                  "aws:SourceAccount": "<enter_account_number_here>"
-                }
-            }
+            "Resource": "*"
         }
     ]
 }

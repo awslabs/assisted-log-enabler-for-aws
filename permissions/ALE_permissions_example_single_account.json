@@ -7,58 +7,127 @@
     "Version": "2012-10-17",
     "Statement": [
         {
-            "Sid": "AssistedLogEnablerPolicy1",
+            "Sid": "ManageAssistedLogEnablerBuckets",
             "Effect": "Allow",
             "Action": [
-                "logs:CreateLogDelivery",
-                "ec2:CreateFlowLogs",
-                "ec2:DescribeVpcs",
-                "s3:PutLifecycleConfiguration",
-                "ec2:DescribeFlowLogs",
-                "s3:PutBucketPolicy",
                 "s3:CreateBucket",
                 "s3:DeleteBucket",
-                "s3:PutEncryptionConfiguration",
                 "s3:GetBucketPolicy",
-                "cloudtrail:DescribeTrails",
-                "cloudtrail:CreateTrail",
-                "s3:PutObject",
-                "cloudtrail:StartLogging",
-                "eks:UpdateClusterConfig",
-                "eks:ListClusters",
-                "route53resolver:ListResolverQueryLogConfigAssociations",
-                "route53resolver:CreateResolverQueryLogConfig",
-                "route53resolver:AssociateResolverQueryLogConfig",
-                "s3:PutBucketLogging",
-                "s3:GetBucketLogging",
-                "s3:ListBucket",
-                "s3:ListAllMyBuckets",
-                "s3:GetBucketLocation",
+                "s3:PutBucketPolicy",
+                "s3:PutEncryptionConfiguration",
+                "s3:PutLifecycleConfiguration",
+                "s3:PutBucketPublicAccessBlock",
                 "s3:GetBucketAcl",
                 "s3:PutBucketAcl",
-                "s3:PutBucketPublicAccessBlock",
-                "s3:PutBucketLifecycleConfiguration",
-                "elb:DescribeLoadBalancers",
-                "elb:DescribeLoadBalancerAttributes",
-                "elb:ModifyLoadBalancerAttributes",
-                "elbv2:DescribeLoadBalancers",
-                "elbv2:DescribeLoadBalancerAttributes",
-                "elbv2:ModifyLoadBalancerAttributes",
-                "elasticloadbalancing:DescribeLoadBalancers",
-                "elasticloadbalancing:DescribeLoadBalancerAttributes",
-                "elasticloadbalancing:ModifyLoadBalancerAttributes",
-                "eks:ListClusters",
-                "bedrock:GetModelInvocationLoggingConfiguration",
-                "bedrock:PutModelInvocationLoggingConfiguration"
+                "s3:ListBucket",
+                "s3:PutObject",
+                "s3:GetObject"
             ],
-            "Resource": "*",
+            "Resource": [
+                "arn:aws:s3:::aws-log-collection-<enter_account_number_here>-*",
+                "arn:aws:s3:::aws-log-collection-<enter_account_number_here>-*/*",
+                "arn:aws:s3:::aws-s3-log-collection-<enter_account_number_here>-*",
+                "arn:aws:s3:::aws-s3-log-collection-<enter_account_number_here>-*/*",
+                "arn:aws:s3:::aws-lb-log-collection-<enter_account_number_here>-*",
+                "arn:aws:s3:::aws-lb-log-collection-<enter_account_number_here>-*/*",
+                "arn:aws:s3:::aws-bedrock-logs-<enter_account_number_here>-*",
+                "arn:aws:s3:::aws-bedrock-logs-<enter_account_number_here>-*/*"
+            ]
+        },
+        {
+            "Sid": "ConfigureServerAccessLogging",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetBucketLogging",
+                "s3:PutBucketLogging",
+                "s3:GetBucketLocation"
+            ],
+            "Resource": "arn:aws:s3:::*",
             "Condition": {
                 "StringEquals": {
-                  "aws:SourceAccount": "<enter_account_number_here>"
+                    "s3:ResourceAccount": "<enter_account_number_here>"
                 }
             }
         },
         {
+            "Sid": "CreateVpcFlowLogs",
+            "Effect": "Allow",
+            "Action": [
+                "ec2:CreateFlowLogs"
+            ],
+            "Resource": [
+                "arn:aws:ec2:*:<enter_account_number_here>:vpc/*",
+                "arn:aws:ec2:*:<enter_account_number_here>:vpc-flow-log/*"
+            ]
+        },
+        {
+            "Sid": "TagVpcFlowLogs",
+            "Effect": "Allow",
+            "Action": [
+                "ec2:CreateTags"
+            ],
+            "Resource": "arn:aws:ec2:*:<enter_account_number_here>:vpc-flow-log/*",
+            "Condition": {
+                "StringEquals": {
+                    "ec2:CreateAction": "CreateFlowLogs"
+                }
+            }
+        },
+        {
+            "Sid": "ManageCloudTrail",
+            "Effect": "Allow",
+            "Action": [
+                "cloudtrail:CreateTrail",
+                "cloudtrail:StartLogging"
+            ],
+            "Resource": "arn:aws:cloudtrail:*:<enter_account_number_here>:trail/*"
+        },
+        {
+            "Sid": "UpdateEksClusterLogging",
+            "Effect": "Allow",
+            "Action": [
+                "eks:UpdateClusterConfig"
+            ],
+            "Resource": "arn:aws:eks:*:<enter_account_number_here>:cluster/*"
+        },
+        {
+            "Sid": "ManageRoute53ResolverQueryLogs",
+            "Effect": "Allow",
+            "Action": [
+                "route53resolver:CreateResolverQueryLogConfig",
+                "route53resolver:AssociateResolverQueryLogConfig",
+                "route53resolver:TagResource"
+            ],
+            "Resource": "arn:aws:route53resolver:*:<enter_account_number_here>:resolver-query-log-config/*"
+        },
+        {
+            "Sid": "ModifyLoadBalancerAttributes",
+            "Effect": "Allow",
+            "Action": [
+                "elasticloadbalancing:ModifyLoadBalancerAttributes"
+            ],
+            "Resource": "arn:aws:elasticloadbalancing:*:<enter_account_number_here>:loadbalancer/*"
+        },
+        {
+            "Sid": "NoResourceLevelPermissions",
+            "Effect": "Allow",
+            "Action": [
+                "logs:CreateLogDelivery",
+                "ec2:DescribeVpcs",
+                "ec2:DescribeFlowLogs",
+                "s3:ListAllMyBuckets",
+                "cloudtrail:DescribeTrails",
+                "eks:ListClusters",
+                "route53resolver:ListResolverQueryLogConfigAssociations",
+                "elasticloadbalancing:DescribeLoadBalancers",
+                "elasticloadbalancing:DescribeLoadBalancerAttributes",
+                "bedrock:GetModelInvocationLoggingConfiguration",
+                "bedrock:PutModelInvocationLoggingConfiguration"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "CreateRoute53ResolverServiceLinkedRole",
             "Effect": "Allow",
             "Action": [
                 "iam:CreateServiceLinkedRole"
