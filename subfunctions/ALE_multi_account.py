@@ -18,6 +18,8 @@ from datetime import timezone
 import boto3
 from botocore.exceptions import ClientError
 
+from subfunctions import ALE_policies
+
 current_date = datetime.datetime.now(tz=timezone.utc)
 current_date_string = str(current_date)
 timestamp_date = datetime.datetime.now(tz=timezone.utc).strftime("%Y-%m-%d-%H%M%S")
@@ -135,42 +137,15 @@ def create_bucket(OrgAccountIdList, account_number, unique_end):
         create_ct_path_vpc = s3.put_object(Bucket=bucket_name, Key='vpcflowlogs/')
         create_ct_path_r53 = s3.put_object(Bucket=bucket_name, Key='r53querylogs/')
 
-        # Convert list of account IDs and ALE roles to JSON format
-        account_id_list = json.dumps(OrgAccountIdList)
         role_list = []
         for id in OrgAccountIdList:
             role_list.append("arn:aws:iam::" + id + ":role/Assisted_Log_Enabler_IAM_Role")
-        ale_role_list = json.dumps(role_list)
 
         bucket_policy = s3.put_bucket_policy(
             Bucket=bucket_name,
-            Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSCloudTrailAclCheck20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '" }, { "Sid": "AWSCloudTrailWrite20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/cloudtrail/AWSLogs/'
-            + account_number
-            + '/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryAclCheck", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '" }, { "Sid": "AWSLogDeliveryWriteVPC", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/vpcflowlogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryWriteR53", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/r53querylogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "Deny non-HTTPS access", "Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/guardduty/*", "Condition": { "Bool": { "aws:SecureTransport": "false" } } }, { "Sid": "Allow GuardDuty Cross-Account S3 Permissions", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": [ "s3:PutObject", "s3:GetBucketLocation" ], "Resource": [ "arn:aws:s3:::'
-            + bucket_name
-            + '", "arn:aws:s3:::'
-            + bucket_name
-            + '/guardduty/*" ], "Condition": { "StringEquals": { "aws:SourceAccount": '
-            + account_id_list
-            + ' } } }, { "Sid": "Allow ALE Role to bucket", "Effect": "Allow", "Principal": { "AWS": '
-            + ale_role_list
-            + ' }, "Action": [ "s3:GetObject", "s3:ListBucket" ], "Resource": [ "arn:aws:s3:::'
-            + bucket_name
-            + '", "arn:aws:s3:::'
-            + bucket_name
-            + '/*" ] } ] }',
+            Policy=ALE_policies.log_bucket_policy(
+                bucket_name, account_number, OrgAccountIdList, OrgAccountIdList, ale_roles=role_list
+            ),
         )
         logging.info("Setting the S3 bucket Public Access to Blocked")
         logging.info("PutPublicAccessBlock API Call")
@@ -190,44 +165,17 @@ def create_bucket(OrgAccountIdList, account_number, unique_end):
 
 # If custom bucket is supplied, update the bucket policy
 def update_custom_bucket_policy(bucket_name, account_number, OrgAccountIdList):
-    # Convert list of account IDs and ALE roles to JSON format
-    account_id_list = json.dumps(OrgAccountIdList)
     role_list = []
     for id in OrgAccountIdList:
         role_list.append("arn:aws:iam::" + id + ":role/Assisted_Log_Enabler_IAM_Role")
-    ale_role_list = json.dumps(role_list)
 
     logging.info("Pre-existing S3 bucket specified. Updating bucket policy.")
     logging.info("PutBucketPolicy API Call")
     s3.put_bucket_policy(
         Bucket=bucket_name,
-        Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSCloudTrailAclCheck20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '" }, { "Sid": "AWSCloudTrailWrite20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/cloudtrail/AWSLogs/'
-        + account_number
-        + '/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryAclCheck", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '" }, { "Sid": "AWSLogDeliveryWriteVPC", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/vpcflowlogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryWriteR53", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/r53querylogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "Deny non-HTTPS access", "Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/guardduty/*", "Condition": { "Bool": { "aws:SecureTransport": "false" } } }, { "Sid": "Allow GuardDuty Cross-Account S3 Permissions", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": [ "s3:PutObject", "s3:GetBucketLocation" ], "Resource": [ "arn:aws:s3:::'
-        + bucket_name
-        + '", "arn:aws:s3:::'
-        + bucket_name
-        + '/guardduty/*" ], "Condition": { "StringEquals": { "aws:SourceAccount": '
-        + account_id_list
-        + ' } } }, { "Sid": "Allow ALE Role to bucket", "Effect": "Allow", "Principal": { "AWS": '
-        + ale_role_list
-        + ' }, "Action": [ "s3:GetObject", "s3:ListBucket" ], "Resource": [ "arn:aws:s3:::'
-        + bucket_name
-        + '", "arn:aws:s3:::'
-        + bucket_name
-        + '/*" ] } ] }',
+        Policy=ALE_policies.log_bucket_policy(
+            bucket_name, account_number, OrgAccountIdList, OrgAccountIdList, ale_roles=role_list
+        ),
     )
 
 
@@ -820,27 +768,11 @@ def lb_logs(region_list, account_number, OrgAccountIdList, unique_end, included_
                         logging.info("PutBucketPolicy API Call")
                         bucket_policy = s3_ma.put_bucket_policy(
                             Bucket="aws-lb-log-collection-" + org_account + "-" + aws_region + "-" + unique_end,
-                            Policy='{"Version": "2012-10-17", "Statement": [{"Effect": "Allow","Principal": {"Service": "delivery.logs.amazonaws.com"},"Action": "s3:GetBucketAcl","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                            + org_account
-                            + '-'
-                            + aws_region
-                            + '-'
-                            + unique_end
-                            + '"},{"Effect": "Allow","Principal": {"Service": "delivery.logs.amazonaws.com"},"Action": "s3:PutObject","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                            + org_account
-                            + '-'
-                            + aws_region
-                            + '-'
-                            + unique_end
-                            + '/*","Condition": {"StringEquals": {"s3:x-amz-acl": "bucket-owner-full-control"}}},{"Effect": "Allow","Principal": {"AWS": "arn:aws:iam::'
-                            + elb_account
-                            + ':root"},"Action": "s3:PutObject","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                            + org_account
-                            + '-'
-                            + aws_region
-                            + '-'
-                            + unique_end
-                            + '/*"}]}',
+                            Policy=ALE_policies.lb_log_bucket_policy(
+                                "aws-lb-log-collection-" + org_account + "-" + aws_region + "-" + unique_end,
+                                org_account,
+                                elb_account,
+                            ),
                         )
                         logging.info("Setting the S3 bucket Public Access to Blocked")
                         logging.info("PutPublicAccessBlock API Call")
@@ -1169,15 +1101,7 @@ def wafv2_logs(OrgAccountIdList, organization_id, included_accounts, excluded_ac
                         logging.info("PutBucketPolicy API Call")
                         s3.put_bucket_policy(
                             Bucket=bucket_name,
-                            Policy='{ "Version": "2012-10-17", "Id": "AWSLogDeliveryWrite20150319", "Statement": [ { "Sid": "AWSLogDeliveryWrite", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "'
-                            + bucket_arn
-                            + '/*", "Condition": { "StringEquals": { "aws:ResourceOrgID": "'
-                            + organization_id
-                            + '" } } }, { "Sid": "AWSLogDeliveryAclCheck", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "'
-                            + bucket_arn
-                            + '", "Condition": { "StringEquals": { "aws:ResourceOrgID": "'
-                            + organization_id
-                            + '" } } } ] }',
+                            Policy=ALE_policies.waf_log_bucket_policy(bucket_name, organization_id, OrgAccountIdList),
                         )
 
                     # If an S3 bucket has been created, use it as the log destination

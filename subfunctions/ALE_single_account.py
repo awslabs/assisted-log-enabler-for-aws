@@ -16,6 +16,8 @@ from datetime import timezone
 import boto3
 from botocore.exceptions import ClientError
 
+from subfunctions import ALE_policies
+
 current_date = datetime.datetime.now(tz=timezone.utc)
 current_date_string = str(current_date)
 timestamp_date = datetime.datetime.now(tz=timezone.utc).strftime("%Y-%m-%d-%H%M%S")
@@ -109,25 +111,9 @@ def create_bucket(unique_end):
         logging.info("PutBucketPolicy API Call")
         bucket_policy = s3.put_bucket_policy(
             Bucket=bucket_name,
-            Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSCloudTrailAclCheck20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '" }, { "Sid": "AWSCloudTrailWrite20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/cloudtrail/AWSLogs/'
-            + account_number
-            + '/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryAclCheck", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '" }, { "Sid": "AWSLogDeliveryWriteVPC", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/vpcflowlogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryWriteR53", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/r53querylogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "Deny non-HTTPS access", "Effect": "Deny", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:*", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/guardduty/*", "Condition": { "Bool": { "aws:SecureTransport": "false" } } }, { "Sid": "Allow PutObject", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '/guardduty/*" }, { "Sid": "Allow GetBucketLocation", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:GetBucketLocation", "Resource": "arn:aws:s3:::'
-            + bucket_name
-            + '" } ] }',
+            Policy=ALE_policies.log_bucket_policy(
+                bucket_name, account_number, account_number, account_number, with_source_arn=True
+            ),
         )
         logging.info("Setting the S3 bucket Public Access to Blocked")
         logging.info("PutPublicAccessBlock API Call")
@@ -151,25 +137,9 @@ def update_custom_bucket_policy(bucket_name, account_number):
     logging.info("PutBucketPolicy API Call")
     s3.put_bucket_policy(
         Bucket=bucket_name,
-        Policy='{ "Version": "2012-10-17", "Statement": [ { "Sid": "AWSCloudTrailAclCheck20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '" }, { "Sid": "AWSCloudTrailWrite20150319", "Effect": "Allow", "Principal": { "Service": "cloudtrail.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/cloudtrail/AWSLogs/'
-        + account_number
-        + '/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryAclCheck", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:GetBucketAcl", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '" }, { "Sid": "AWSLogDeliveryWriteVPC", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/vpcflowlogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "AWSLogDeliveryWriteR53", "Effect": "Allow", "Principal": { "Service": "delivery.logs.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/r53querylogs/*", "Condition": { "StringEquals": { "s3:x-amz-acl": "bucket-owner-full-control" } } }, { "Sid": "Deny non-HTTPS access", "Effect": "Deny", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:*", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/guardduty/*", "Condition": { "Bool": { "aws:SecureTransport": "false" } } }, { "Sid": "Allow PutObject", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:PutObject", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '/guardduty/*" }, { "Sid": "Allow GetBucketLocation", "Effect": "Allow", "Principal": { "Service": "guardduty.amazonaws.com" }, "Action": "s3:GetBucketLocation", "Resource": "arn:aws:s3:::'
-        + bucket_name
-        + '" } ] }',
+        Policy=ALE_policies.log_bucket_policy(
+            bucket_name, account_number, account_number, account_number, with_source_arn=True
+        ),
     )
 
 
@@ -657,27 +627,11 @@ def lb_logs(region_list, unique_end):
                 logging.info("PutBucketPolicy API Call")
                 bucket_policy = s3.put_bucket_policy(
                     Bucket="aws-lb-log-collection-" + account_number + "-" + aws_region + "-" + unique_end,
-                    Policy='{"Version": "2012-10-17", "Statement": [{"Effect": "Allow","Principal": {"Service": "delivery.logs.amazonaws.com"},"Action": "s3:GetBucketAcl","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                    + account_number
-                    + '-'
-                    + aws_region
-                    + '-'
-                    + unique_end
-                    + '"},{"Effect": "Allow","Principal": {"Service": "delivery.logs.amazonaws.com"},"Action": "s3:PutObject","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                    + account_number
-                    + '-'
-                    + aws_region
-                    + '-'
-                    + unique_end
-                    + '/*","Condition": {"StringEquals": {"s3:x-amz-acl": "bucket-owner-full-control"}}},{"Effect": "Allow","Principal": {"AWS": "arn:aws:iam::'
-                    + elb_account
-                    + ':root"},"Action": "s3:PutObject","Resource": "arn:aws:s3:::aws-lb-log-collection-'
-                    + account_number
-                    + '-'
-                    + aws_region
-                    + '-'
-                    + unique_end
-                    + '/*"}]}',
+                    Policy=ALE_policies.lb_log_bucket_policy(
+                        "aws-lb-log-collection-" + account_number + "-" + aws_region + "-" + unique_end,
+                        account_number,
+                        elb_account,
+                    ),
                 )
                 logging.info("Setting the S3 bucket Public Access to Blocked")
                 logging.info("PutPublicAccessBlock API Call")
@@ -745,9 +699,30 @@ def check_guardduty(region_list, account_number, bucket_name):
     kms = boto3.client('kms')
     logging.info("CreateKey API Call")
     export_key = kms.create_key(
-        Policy="{ \"Version\": \"2012-10-17\", \"Statement\": [ { \"Effect\": \"Allow\", \"Principal\": { \"AWS\": \"arn:aws:iam::"
-        + account_number
-        + ":root\" }, \"Action\": \"kms:*\", \"Resource\": \"*\" }, { \"Sid\": \"Allow GuardDuty to use the key\", \"Effect\": \"Allow\", \"Principal\": { \"Service\": \"guardduty.amazonaws.com\" }, \"Action\": \"kms:GenerateDataKey\", \"Resource\": \"*\" } ] }",
+        Policy=json.dumps(
+            {
+                'Version': '2012-10-17',
+                'Statement': [
+                    {
+                        'Effect': 'Allow',
+                        'Principal': {'AWS': 'arn:aws:iam::' + account_number + ':root'},
+                        'Action': 'kms:*',
+                        'Resource': '*',
+                    },
+                    {
+                        'Sid': 'Allow GuardDuty to use the key',
+                        'Effect': 'Allow',
+                        'Principal': {'Service': 'guardduty.amazonaws.com'},
+                        'Action': 'kms:GenerateDataKey',
+                        'Resource': '*',
+                        'Condition': {
+                            'StringEquals': {'aws:SourceAccount': account_number},
+                            'ArnLike': {'aws:SourceArn': 'arn:aws:guardduty:*:' + account_number + ':detector/*'},
+                        },
+                    },
+                ],
+            }
+        ),
         KeyUsage="ENCRYPT_DECRYPT",
         KeySpec="SYMMETRIC_DEFAULT",
         Origin="AWS_KMS",
